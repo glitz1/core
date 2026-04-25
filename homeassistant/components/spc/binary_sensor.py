@@ -12,10 +12,10 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import DATA_API, SIGNAL_UPDATE_SENSOR
+from . import SpcConfigEntry
+from .const import DOMAIN, SIGNAL_UPDATE_SENSOR
 
 
 def _get_device_class(zone_type: ZoneType) -> BinarySensorDeviceClass | None:
@@ -28,19 +28,17 @@ def _get_device_class(zone_type: ZoneType) -> BinarySensorDeviceClass | None:
     }.get(zone_type)
 
 
-async def async_setup_platform(
+async def async_setup_entry(
     hass: HomeAssistant,
-    config: ConfigType,
-    async_add_entities: AddEntitiesCallback,
-    discovery_info: DiscoveryInfoType | None = None,
+    entry: SpcConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the SPC binary sensor."""
-    if discovery_info is None:
-        return
-    api: SpcWebGateway = hass.data[DATA_API]
+    api = entry.runtime_data.api
+    gateway_id = entry.unique_id or entry.entry_id
     async_add_entities(
         [
-            SpcBinarySensor(zone)
+            SpcBinarySensor(zone, gateway_id)
             for zone in api.zones.values()
             if _get_device_class(zone.type)
         ]
@@ -52,11 +50,17 @@ class SpcBinarySensor(BinarySensorEntity):
 
     _attr_should_poll = False
 
-    def __init__(self, zone: Zone) -> None:
+    def __init__(self, zone: Zone, gateway_id: str) -> None:
         """Initialize the sensor device."""
         self._zone = zone
         self._attr_name = zone.name
         self._attr_device_class = _get_device_class(zone.type)
+        self._attr_unique_id = f"{gateway_id}_zone_{zone.id}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, gateway_id)},
+            "manufacturer": "Vanderbilt",
+            "name": "Vanderbilt SPC",
+        }
 
     async def async_added_to_hass(self) -> None:
         """Call for adding new entities."""

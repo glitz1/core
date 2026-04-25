@@ -13,10 +13,10 @@ from homeassistant.components.alarm_control_panel import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import DATA_API, SIGNAL_UPDATE_ALARM
+from . import SpcConfigEntry
+from .const import DOMAIN, SIGNAL_UPDATE_ALARM
 
 
 def _get_alarm_state(area: Area) -> AlarmControlPanelState | None:
@@ -34,17 +34,20 @@ def _get_alarm_state(area: Area) -> AlarmControlPanelState | None:
     return mode_to_state.get(area.mode)
 
 
-async def async_setup_platform(
+async def async_setup_entry(
     hass: HomeAssistant,
-    config: ConfigType,
-    async_add_entities: AddEntitiesCallback,
-    discovery_info: DiscoveryInfoType | None = None,
+    entry: SpcConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the SPC alarm control panel platform."""
-    if discovery_info is None:
-        return
-    api: SpcWebGateway = hass.data[DATA_API]
-    async_add_entities([SpcAlarm(area=area, api=api) for area in api.areas.values()])
+    api = entry.runtime_data.api
+    gateway_id = entry.unique_id or entry.entry_id
+    async_add_entities(
+        [
+            SpcAlarm(area=area, api=api, gateway_id=gateway_id)
+            for area in api.areas.values()
+        ]
+    )
 
 
 class SpcAlarm(AlarmControlPanelEntity):
@@ -58,11 +61,17 @@ class SpcAlarm(AlarmControlPanelEntity):
     )
     _attr_code_arm_required = False
 
-    def __init__(self, area: Area, api: SpcWebGateway) -> None:
+    def __init__(self, area: Area, api: SpcWebGateway, gateway_id: str) -> None:
         """Initialize the SPC alarm panel."""
         self._area = area
         self._api = api
         self._attr_name = area.name
+        self._attr_unique_id = f"{gateway_id}_area_{area.id}"
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, gateway_id)},
+            "manufacturer": "Vanderbilt",
+            "name": "Vanderbilt SPC",
+        }
 
     async def async_added_to_hass(self) -> None:
         """Call for adding new entities."""

@@ -11,9 +11,12 @@ import pytest
 def mock_client() -> Generator[AsyncMock]:
     """Mock the SPC client."""
 
-    with patch(
-        "homeassistant.components.spc.SpcWebGateway", autospec=True
-    ) as mock_client:
+    with (
+        patch(
+            "homeassistant.components.spc.SpcWebGateway", autospec=True
+        ) as mock_client,
+        patch("homeassistant.components.spc.config_flow.SpcWebGateway", mock_client),
+    ):
         client = mock_client.return_value
         client.async_load_parameters.return_value = True
         mock_area = AsyncMock(spec=pyspcwebgw.area.Area)
@@ -23,4 +26,10 @@ def mock_client() -> Generator[AsyncMock]:
         mock_area.name = "House"
         mock_area.verified_alarm = False
         client.areas = {"1": mock_area}
+        mock_zone = AsyncMock(spec=pyspcwebgw.zone.Zone)
+        mock_zone.id = "1"
+        mock_zone.input = pyspcwebgw.const.ZoneInput.CLOSED
+        mock_zone.name = "Front door"
+        mock_zone.type = pyspcwebgw.const.ZoneType.ENTRY_EXIT
+        client.zones = {"1": mock_zone}
         yield mock_client
